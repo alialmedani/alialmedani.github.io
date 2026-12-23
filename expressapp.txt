@@ -1,0 +1,131 @@
+تمام. اللي بعتّو هو “تصميم نظام توصيل Hub-based” كامل: طلبات، سواق، هَبّات/مخازن، مقر HQ للتعيين والمتابعة، وفلوس COD مع محاسبة وتسويات، وكل شي مربوط بنقاط QR رسمية تغيّر حالة الطلب.
+
+الصورة الكبيرة
+
+ Merchant ينشئ Order.
+
+ HQ يعيّن سواقين (داخلي للاستلام + دليفري للتسليم).
+
+ Internal Driver يستلم من التاجر ويوصل للهَب.
+
+ Hub يستقبل/يخزّن/يرتّب ويجهّز للـ dispatch.
+
+ Delivery Driver يأخذ من الهَب ويوصل للزبون.
+
+إذا COD: يجمع الفلوس ويرجع يسوي Money Handover بالهب، وبعدها يصير Settlement للتاجر.
+
+كل انتقال مهم بالحالة يصير عبر QR Scan Points (Pickup/Hub Arrival/Hub Departure/Delivery/Money Handover).
+
+1) Drivers Domain (السواق)
+
+عندك نوعين سواق، لأن التشغيل مختلف:
+
+ Internal Driver (موظف): شغله Pickup + نقل للهَب + ترجيع للمتجر إذا فشل التسليم.
+
+ Delivery Driver (متعاقد): آخر ميل Hub → Customer وجمع COD.
+كياناته:
+
+Driver: بيانات السائق، نوعه، تواجده، GPS ، الأداء، راتب/عمولة.
+
+ DriverAssignment: أمر عمل/مهمة مرتبطة بـ Order (Pickup/Delivery/Transfer/Return) وبحالة (Pending/Accepted/…).
+
+ DriverLocationHistory: تتبع GPS.
+
+ DriverPerformance: مؤشرات يومية (عدد، وقت، تقييم، نسبة on-time).
+
+2) HQ Operations Domain (المقر)
+
+هذا هو “العقل” اللي يوزّع الشغل ويشوف الداشبورد:
+
+ينشئ DriverAssignment لكل Order حسب المرحلة.
+
+ممكن يبني OperationalRoute (مسار يومي) و DailyManifest (مانيفست يومي للهَب).
+القواعد: فقط HQ يعيّن. والسائق يقدر يقبل/يرفض، وإذا رفض يرجع للـ queue.
+
+3) Hubs & Warehouse Domain (الهَب والمخزن)
+
+الهَب هو نقطة التجميع والفرز:
+
+Hub: بيانات الهب (سعة، عنوان، ساعات، مدير…)
+
+HubInventory: تتبع وجود الطلب بالهب وحالته ومكانه (Bin/Shelf).
+
+HubStaff: ربط الموظفين بالهب وأدوارهم.
+التدفق:
+
+استلام من Internal Driver → Scan → يدخل Inventory “Received”
+
+فرز وتجهيز → “ReadyForDispatch”
+
+تسليم لـ Delivery Driver → Scan → “Dispatched”
+
+4) Orders + Complete Order Flow (الطلب ودورة حياته)
+
+الـ Order هو محور النظام:
+
+بيانات التاجر، المستلم، العناوين، أبعاد الطرد، نوع الخدمة، الرسوم، CODAmount.
+
+روابط للسواقين والهَب والـ QR.
+
+OrderStatus مقسوم مراحل (Creation/Pickup/Hub/Delivery/Exception/Terminal) بأرقام واسعة (0/10/100/200…).
+
+OrderStatusHistory يسجل كل تغيير بحته (متى/من/ليش).
+
+الدورة:
+
+Order Pending
+
+HQ يعيّن Pickup Driver
+
+Pickup scan عند التاجر → PickedUp
+
+Hub arrival scan → AtHub/ArrivedAtHub
+
+HQ يعيّن Delivery driver
+
+Hub departure scan → OutForDelivery
+
+Delivery scan عند الزبون → Delivered
+
+إذا COD: تبدأ مرحلة الفلوس/الهاند أوفر
+
+5) QR Codes Domain (التحقق الرسمي)
+
+عندك QR codes مطبوعة مسبقًا:
+
+QRCodeBlank: Available → Assigned → Used → Voided
+الـ QR مش بس “كود”، هو قفل الانتقالات:
+
+ما بصير يتغير Status إلا إذا scan صحيح وبالمرحلة الصحيحة وبالشخص الصحيح.
+
+6) Finance & COD Domain (الفلوس والمحاسبة)
+
+هذا الجزء يحل مشكلة “مين ماسك الفلوس ومتى تُسجل ومتى تُدفع”:
+
+CODTransaction: تربط Order + Driver + Merchant وتتابع Status (Pending/Collected/Reconciled/Settled/Disputed)
+
+HandoverSession: جلسة تسليم فلوس بالهب (Expected vs Actual + Variance)
+
+HandoverSessionItem: لكل Order داخل الجلسة (المبلغ، استلام الطرد، فرق…)
+
+Settlement: تسوية التاجر (Approved/Processing/Paid…)
+
+Accounting: Account, JournalEntry, JournalEntryLine ومصادر القيود (OrderDelivered, CODCollected, SettlementPaid…)
+
+الهدف: أي حركة COD تتحول إلى قيود مزدوجة + تسويات منظمة.
+
+القاعدة الذهبية اللي تربط كل الدومينات
+
+HQ يقرر (Assign).
+
+Drivers/Hub ينفّذوا ويثبتوا التنفيذ بـ QR Scan.
+
+Order هو مصدر الحقيقة للحالة.
+
+HubInventory يخبرك أين الطرد الآن.
+
+CODTransaction/Handover/Settlement يضمنوا “الفلوس ما تضيع” وتمشي بمراحل واضحة.
+
+Performance/Location للتتبع والتحسين والـ SLA.
+
+إذا بدك، بكتبلك “خريطة علاقات سريعة” (مين مرتبط بمين) + قائمة أهم الـ API endpoints المطلوبة فعليًا حسب هالتصميم، وبنفس الوقت ننظف التكرار (مثلاً DriverAssignment موجود بملفين) بطريقة clean.
